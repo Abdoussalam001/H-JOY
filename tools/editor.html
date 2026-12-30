@@ -1,0 +1,78 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elgor Creative Hub — Atelier éditorial local</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111318;color:#f4f4f2;font:15px/1.5 system-ui,sans-serif}header{padding:18px 4%;border-bottom:1px solid #34363d;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:23px;margin:0}main{max-width:1250px;margin:auto;padding:25px 4%;display:grid;grid-template-columns:210px 1fr;gap:25px}button,input,textarea,select{font:inherit}button{cursor:pointer;color:inherit;background:#252830;border:1px solid #42454c;padding:9px 13px}button:hover,button.active{border-color:#fa493b;color:#ff8a80}.primary{background:#fa493b;color:#111;border:0;font-weight:700}aside{display:flex;flex-direction:column;gap:5px;align-items:stretch}aside button{text-align:left}.entry{background:#191c22;border:1px solid #34363d;padding:20px;margin-bottom:15px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}label{display:grid;gap:5px;font-size:13px;color:#b9bbc3}input,textarea,select{width:100%;padding:9px;background:#101216;color:#fff;border:1px solid #42454c}input[type=checkbox]{width:auto}textarea{min-height:75px}.wide{grid-column:1/-1}.entry-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.entry h2{font-size:19px;margin:0}.note{color:#a6a9b0;font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap}.delete{color:#ff928a}#status{color:#ff928a} @media(max-width:700px){main{grid-template-columns:1fr}.fields{grid-template-columns:1fr}aside{flex-direction:row;flex-wrap:wrap}}
+</style>
+<header><div><h1>Atelier éditorial local</h1><div class="note">Elgor Creative Hub</div></div><div class="actions"><label>Importer une édition <input type="file" id="load" accept=".json"></label><button class="primary" id="save">Exporter les modifications</button></div></header>
+<main><aside id="tabs"></aside><section><p class="note">Modifiez les contenus ci-dessous. Exportez le fichier JSON puis utilisez la commande d’import indiquée dans le README.</p><div id="status" role="status"></div><div id="panel"></div></section></main>
+<script>
+let state=/*INITIAL_DATA*/;
+const labels={settings:'Paramètres',poles:'Pôles',members:'Équipe',projects:'Réalisations',collaborations:'Collaborations',achievements:'Reconnaissances',events:'Événements',socialLinks:'Réseaux',socialContent:'Social Pulse',media:'Médiathèque',requests:'Demandes'};
+const fieldLabels={name:'Nom',slug:'Identifiant URL',short:'Résumé',members:'Responsables (identifiants, séparés par virgules)',image:'Image (chemin ou URL)',activities:'Activités (une par ligne)',cta:'Libellé du bouton',active:'Actif',roles:'Pôles (une ligne par rôle)',skills:'Compétences (une par ligne)',bio:'Biographie',socials:'Liens sociaux (JSON)',title:'Titre',artist:'Artiste',category:'Catégorie',pole:'Pôle (identifiant)',description:'Description',mediaUrl:'URL du média',mediaType:'Type de média (audio, video, lien)',type:'Type',period:'Période',url:'URL',enabled:'Visible',label:'Libellé',path:'Chemin',alt:'Texte alternatif',email:'E-mail',phones:'Téléphones (une ligne chacun)',whatsapp:'Numéro WhatsApp',logo:'Logo',shareImage:'Image de partage',heroImage:'Image d’accueil',siteUrl:'URL du site',tagline:'Signature',about:'Présentation',history:'Histoire',footer:'Texte de pied de page',status:'Statut',message:'Message',phone:'Téléphone',created:'Date'};
+Object.assign(fieldLabels,{background:'Couleur de fond',surface:'Couleur de surface',panel:'Couleur des panneaux',textColor:'Couleur du texte',mutedColor:'Couleur secondaire',accent:'Couleur d’accent',displayFont:'Police des titres',bodyFont:'Police du texte',artistCount:'Nombre minimal d’artistes',seoDescription:'Description SEO',gallery:'Galerie (un chemin par ligne)'});
+const schemas={
+  poles:{slug:'',name:'',short:'',members:[],image:'',activities:[],cta:'',active:true},
+  members:{slug:'',name:'',roles:[],skills:[],image:'',gallery:[],bio:'',socials:[]},
+  projects:{slug:'',title:'',artist:'',category:'Production musicale',pole:'',members:[],image:'',gallery:[],description:'',date:'',service:'',mediaType:'audio',mediaUrl:''},
+  collaborations:{name:'',description:'',period:'',image:'',url:''},
+  achievements:{type:'',name:'',period:'',description:''},
+  events:{name:'',period:'',description:''},
+  socialLinks:{name:'',url:'',enabled:true},
+  socialContent:{label:'',url:'',image:''},
+  media:{path:'',alt:'',description:''}
+};
+let current='settings';
+const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
+function tabList(){
+  const tabs=document.querySelector('#tabs');tabs.replaceChildren();
+  for(const [key,label] of Object.entries(labels)){const b=el('button',label);b.className=key===current?'active':'';b.onclick=()=>{current=key;tabList();panel()};tabs.append(b)}
+}
+function field(obj,key){
+  const label=el('label',fieldLabels[key]||key), value=obj[key], isArr=Array.isArray(value);
+  let input;
+  if(typeof value==='boolean'){input=el('input');input.type='checkbox';input.checked=value;input.onchange=()=>obj[key]=input.checked;}
+  else if(key==='status'||key==='category'&&current==='projects'||key==='mediaType'||key==='pole'&&current==='projects'){
+    const choices=key==='status'?['Nouveau','Lu','En cours','Traité','Archivé']:
+      key==='category'?['Production musicale','Studio son','Vidéos','Capsules','Média & communication','Podcasts & chroniques']:
+      key==='mediaType'?['audio','video','youtube','soundcloud','lien']:['',...state.content.poles.map(p=>p.slug)];
+    input=el('select');for(const s of choices){const o=el('option',s||'Choisir');o.value=s;input.append(o)}input.value=value;input.onchange=()=>obj[key]=input.value;
+  }
+  else {
+    const multi=isArr||['about','history','bio','description','message','short','footer'].includes(key);
+    input=el(multi?'textarea':'input');
+    const complex=isArr&&(key==='socials'||value.some(v=>typeof v==='object'));
+    input.value=complex?JSON.stringify(value,null,2):isArr?value.join(key==='members'?', ':'\n'):String(value??'');
+    input.oninput=()=>{
+      if(complex){try{obj[key]=JSON.parse(input.value);input.setCustomValidity('')}catch{input.setCustomValidity('JSON invalide')}}
+      else obj[key]=isArr?input.value.split(key==='members'?',':'\n').map(x=>x.trim()).filter(Boolean):input.value;
+    };
+  }
+  if(['description','message','bio','about','history'].includes(key))label.className='wide';
+  label.append(input);return label;
+}
+function panel(){
+  const p=document.querySelector('#panel');p.replaceChildren();
+  const list=current==='requests'?state.requests:current==='settings'?[state.content.settings]:state.content[current];
+  if(current==='requests'){
+    const search=el('input');search.placeholder='Rechercher une demande';search.oninput=()=>{for(const n of p.querySelectorAll('.entry'))n.hidden=!n.textContent.toLowerCase().includes(search.value.toLowerCase())};p.append(search);
+  }
+  if(!list.length)p.append(el('p','Aucun élément pour le moment.'));
+  list.forEach((obj,i)=>{
+    const card=el('article');card.className='entry';const head=el('div');head.className='entry-head';
+    head.append(el('h2',obj.name||obj.title||obj.label||obj.path|| (current==='requests'?'Demande '+obj.id:labels[current]+' '+(i+1))));
+    if(current!=='settings'&&current!=='requests'){const del=el('button','Supprimer');del.className='delete';del.onclick=()=>{if(confirm('Supprimer cet élément ?')){list.splice(i,1);panel()}};head.append(del)}
+    card.append(head);const grid=el('div');grid.className='fields';
+    for(const k of Object.keys(obj))if(current!=='requests'||k==='status')grid.append(field(obj,k));
+    if(current==='requests'){const detail=el('p',[obj.name,obj.email,obj.phone,obj.pole,obj.type,obj.created,obj.message].join(' · '));card.append(detail)}
+    card.append(grid);p.append(card);
+  });
+  if(schemas[current]){const b=el('button','Ajouter un élément');b.onclick=()=>{list.push(structuredClone(schemas[current]));panel()};p.append(b)}
+}
+document.querySelector('#save').onclick=()=>{
+  if(![...document.querySelectorAll('input,textarea,select')].every(n=>n.reportValidity()))return;
+  const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));a.download='elgor-edition.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  document.querySelector('#status').textContent='Export créé. Importez-le avec la commande du README.';
+};
+document.querySelector('#load').onchange=async e=>{try{const next=JSON.parse(await e.target.files[0].text());if(!next.content)throw Error();state=next;tabList();panel();document.querySelector('#status').textContent='Édition chargée.'}catch{document.querySelector('#status').textContent='Fichier d’édition illisible.'}};
+tabList();panel();
+</script></html>

@@ -1,0 +1,23 @@
+{
+  "name": "elgor-creative-hub",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "editor": "node tools/editor.mjs",
+    "import": "node tools/import.mjs",
+    "inbox": "node tools/inbox.mjs",
+    "media": "node tools/media.mjs",
+    "build": "node tools/build.mjs",
+    "lint": "node tools/check.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "gsap": "^3.15.1",
+    "three": "^0.188.0"
+  }
+}
